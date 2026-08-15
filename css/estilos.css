@@ -594,6 +594,12 @@ footer {
   color: var(--texto-tenue) !important;
 }
 
+/* Utility class for temporary hidden state with fade */
+.transparent {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
 /* ----------------------------------------------------------------------------
    Scrollbar
    ---------------------------------------------------------------------------- */

@@ -85,6 +85,8 @@ async function aplicarFiltros() {
   const mensajeSinResultados = document.getElementById('mensaje-sin-resultados')
 
   spinner.classList.remove('d-none')
+  // Hide container during load to avoid flicker
+  contenedor.classList.add('transparent')
   contenedor.innerHTML = ''
   mensajeSinResultados.classList.add('d-none')
 
@@ -100,10 +102,14 @@ async function aplicarFiltros() {
 
   if (libros.length === 0) {
     mensajeSinResultados.classList.remove('d-none')
+    // Ensure container stays hidden
+    contenedor.classList.remove('transparent')
     return
   }
 
-  renderizarLibros('contenedor-libros', libros)
+  renderizarLibros('contenedor-libros', libros);
+  // Fade in after rendering
+  contenedor.classList.remove('transparent');
 }
 
 /**

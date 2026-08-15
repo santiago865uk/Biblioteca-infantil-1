@@ -23,8 +23,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   contenedor.innerHTML = favoritos
     .map((favorito, indice) => {
       const libro = favorito.books
-      const colorCategoria = libro.categories?.color || '#6366f1'
-      const nombreCategoria = libro.categories?.nombre || 'Sin categoría'
+      if (!libro) return '' // Saltar si no hay libro
+      
+      const colorCategoria = favorito.categories?.color || '#6366f1'
+      const nombreCategoria = favorito.categories?.nombre || 'Sin categoría'
       const portada = libro.portada_url || 'images/portada-default.svg'
       const colorBorde = COLORES_TARJETA[indice % COLORES_TARJETA.length]
 

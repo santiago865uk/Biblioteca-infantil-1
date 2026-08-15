@@ -4,7 +4,7 @@
    Funciones compartidas por todas las páginas que necesitan interactuar
    con Supabase Auth. Requiere que supabase-config.js se cargue ANTES de
    este archivo (define la variable global `cliente`).
-   ========================================================================= */
+   ============================================================================ */
 
 /**
  * Registra un nuevo usuario con email y contraseña.
@@ -66,6 +66,13 @@ async function actualizarPassword(nuevaPassword) {
 
 /**
  * Obtiene la sesión actual (o null si no hay usuario autenticado).
+ *
+ * NOTA: getSession() solo lee lo que haya guardado en el almacenamiento
+ * local del navegador; NO confirma con el servidor de Supabase que ese
+ * token siga siendo válido. Es útil para casos donde no importa una
+ * verificación estricta (por ejemplo, decidir qué mostrar en la navbar),
+ * pero NO debe usarse como única comprobación de seguridad. Para eso,
+ * usa obtenerUsuarioVerificado().
  */
 async function obtenerSesionActual() {
   const { data } = await cliente.auth.getSession()
@@ -73,17 +80,32 @@ async function obtenerSesionActual() {
 }
 
 /**
+ * Verifica la identidad del usuario consultando directamente al servidor
+ * de autenticación de Supabase (no solo lo guardado en el navegador).
+ * Es la forma recomendada por Supabase para proteger rutas y datos:
+ * https://supabase.com/docs/guides/auth/server-side/nextjs#security
+ * Devuelve el usuario autenticado y verificado, o null si no hay uno.
+ */
+async function obtenerUsuarioVerificado() {
+  const { data, error } = await cliente.auth.getUser()
+  if (error || !data.user) return null
+  return data.user
+}
+
+/**
  * Obtiene el perfil completo (incluye el rol) del usuario autenticado.
- * Devuelve null si no hay sesión.
+ * Devuelve null si no hay sesión o si el usuario no pudo verificarse
+ * contra el servidor de Supabase (evita confiar ciegamente en datos
+ * locales del navegador, que en teoría podrían ser manipulados).
  */
 async function obtenerPerfilActual() {
-  const sesion = await obtenerSesionActual()
-  if (!sesion) return null
+  const usuario = await obtenerUsuarioVerificado()
+  if (!usuario) return null
 
   const { data, error } = await cliente
     .from('profiles')
     .select('*')
-    .eq('id', sesion.user.id)
+    .eq('id', usuario.id)
     .single()
 
   if (error) {
@@ -91,6 +113,36 @@ async function obtenerPerfilActual() {
     return null
   }
   return data
+}
+
+/**
+ * Igual que obtenerPerfilActual(), pero distingue ENTRE dos casos que
+ * protegerRuta() debe tratar distinto:
+ *   - "sinSesion": no hay usuario autenticado -> hay que ir a login.html
+ *   - "errorConsulta": el usuario SÍ está autenticado, pero la consulta a
+ *     la tabla "profiles" falló (columna inexistente, RLS mal configurado,
+ *     fila faltante, etc.) -> NO hay que redirigir a login, porque login.js
+ *     detecta la sesión activa y rebota de vuelta, creando un bucle
+ *     infinito de redirecciones (y agotando la cuota de peticiones de
+ *     Supabase). En este caso se debe mostrar un error en pantalla.
+ *
+ * Devuelve { perfil, motivo } donde motivo es null si todo salió bien.
+ */
+async function obtenerPerfilActualODiagnostico() {
+  const usuario = await obtenerUsuarioVerificado()
+  if (!usuario) return { perfil: null, motivo: 'sinSesion' }
+
+  const { data, error } = await cliente
+    .from('profiles')
+    .select('*')
+    .eq('id', usuario.id)
+    .single()
+
+  if (error) {
+    console.error('Error al obtener el perfil:', error.message)
+    return { perfil: null, motivo: 'errorConsulta', detalle: error.message }
+  }
+  return { perfil: data, motivo: null }
 }
 
 /**

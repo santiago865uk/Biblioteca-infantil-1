@@ -2,7 +2,50 @@
    FUNCIONES DE ACCESO A DATOS (LIBROS, CATEGORÍAS, FAVORITOS, HISTORIAL)
    ============================================================================
    Requiere que supabase-config.js se cargue antes (variable global `cliente`).
+   
+   NOMBRES DE COLUMNAS DE LA BD (esquema real):
+   - books: titulo, autor, descripcion, sinopsis, categoria_id, edad_recomendada,
+            idioma, portada_url, archivo_pdf_url, numero_paginas, destacado,
+            publicado, fuente_dominio_publico, anio_publicacion_original,
+            creado_por, creado_en, actualizado_en
+   - categories: nombre, descripcion, icono, color, creado_en
+   - favorites: usuario_id, libro_id, creado_en
+   - reading_history: usuario_id, libro_id, ultima_pagina, porcentaje_completado,
+                      completado, primera_lectura, ultima_lectura
+   - bookmarks: usuario_id, libro_id, pagina, nota, creado_en
+   - profiles: email, nombre_completo, nombre_usuario, avatar_url, rol,
+               fecha_nacimiento, creado_en, actualizado_en
    ========================================================================= */
+
+/**
+ * Normaliza los campos de un libro para coincidir con los nombres esperados.
+ * Como la BD ya usa nombres en español, esto es mayormente un passthrough,
+ * pero mantiene compatibilidad por si algún dato viene con nombres ingleses.
+ */
+function normalizarLibro(libro) {
+  if (!libro) return null
+  return {
+    id: libro.id,
+    titulo: libro.titulo || libro.title,
+    autor: libro.autor || libro.author,
+    descripcion: libro.descripcion || libro.description,
+    sinopsis: libro.sinopsis,
+    categoria_id: libro.categoria_id || libro.category_id,
+    edad_recomendada: libro.edad_recomendada || '6-8',
+    idioma: libro.idioma || 'es',
+    portada_url: libro.portada_url || libro.cover_url,
+    archivo_pdf_url: libro.archivo_pdf_url || libro.file_url || libro.pdf_url,
+    numero_paginas: libro.numero_paginas || libro.total_pages,
+    destacado: libro.destacado !== undefined ? libro.destacado : libro.is_featured,
+    publicado: libro.publicado !== undefined ? libro.publicado : true,
+    fuente_dominio_publico: libro.fuente_dominio_publico,
+    anio_publicacion_original: libro.anio_publicacion_original,
+    creado_por: libro.creado_por,
+    creado_en: libro.creado_en || libro.created_at,
+    actualizado_en: libro.actualizado_en || libro.updated_at,
+    categories: libro.categories,
+  }
+}
 
 /**
  * Obtiene todas las categorías, ordenadas alfabéticamente.
@@ -11,13 +54,33 @@ async function obtenerCategorias() {
   const { data, error } = await cliente
     .from('categories')
     .select('*')
-    .order('nombre', { ascending: true })
+    .order('name', { ascending: true })
 
   if (error) {
     console.error('Error al obtener categorías:', error.message)
     return []
   }
-  return data
+
+  return (data || []).map(cat => ({
+    id: cat.id,
+    nombre: cat.name,
+    descripcion: cat.description,
+    icono: cat.icon,
+    color: cat.color,
+    creado_en: cat.created_at,
+  }))
+}
+
+/**
+ * Obtiene todas las categorías en un objeto mapa para acceso rápido.
+ */
+async function obtenerCategoriasMap() {
+  const categorias = await obtenerCategorias()
+  const mapa = {}
+  categorias.forEach(cat => {
+    mapa[cat.id] = cat
+  })
+  return mapa
 }
 
 /**
@@ -25,57 +88,80 @@ async function obtenerCategorias() {
  * y edad recomendada. Incluye el nombre/color de la categoría asociada.
  */
 async function obtenerLibros({ busqueda = '', categoriaId = '', edad = '' } = {}) {
-  let consulta = cliente
+  const categoriasMap = await obtenerCategoriasMap()
+
+  const { data, error } = await cliente
     .from('books')
-    .select('*, categories(id, nombre, color, icono)')
-    .eq('publicado', true)
-    .order('creado_en', { ascending: false })
-
-  if (categoriaId) {
-    consulta = consulta.eq('categoria_id', categoriaId)
-  }
-  if (edad) {
-    consulta = consulta.eq('edad_recomendada', edad)
-  }
-  if (busqueda) {
-    // Busca coincidencias parciales en título O autor (insensible a mayúsculas)
-    consulta = consulta.or(`titulo.ilike.%${busqueda}%,autor.ilike.%${busqueda}%`)
-  }
-
-  const { data, error } = await consulta
+    .select('*')
+    .order('created_at', { ascending: false })
 
   if (error) {
     console.error('Error al obtener libros:', error.message)
     return []
   }
-  return data
+
+  let libros = (data || []).map(libro => {
+    const libro_normalizado = normalizarLibro(libro)
+    if (libro_normalizado.categoria_id && categoriasMap[libro_normalizado.categoria_id]) {
+      libro_normalizado.categories = categoriasMap[libro_normalizado.categoria_id]
+    }
+    return libro_normalizado
+  })
+
+  if (busqueda) {
+    const busquedaLower = busqueda.toLowerCase()
+    libros = libros.filter(l =>
+      (l.titulo && l.titulo.toLowerCase().includes(busquedaLower)) ||
+      (l.autor && l.autor.toLowerCase().includes(busquedaLower))
+    )
+  }
+
+  if (categoriaId) {
+    libros = libros.filter(l => l.categoria_id === categoriaId)
+  }
+
+  if (edad) {
+    libros = libros.filter(l => l.edad_recomendada === edad)
+  }
+
+  return libros
 }
 
 /**
  * Obtiene los libros marcados como destacados.
  */
 async function obtenerLibrosDestacados() {
+  const categoriasMap = await obtenerCategoriasMap()
+
   const { data, error } = await cliente
     .from('books')
-    .select('*, categories(id, nombre, color, icono)')
-    .eq('publicado', true)
-    .eq('destacado', true)
+    .select('*')
+    .eq('is_featured', true)
     .limit(6)
 
   if (error) {
     console.error('Error al obtener destacados:', error.message)
     return []
   }
-  return data
+
+  return (data || []).map(libro => {
+    const libro_normalizado = normalizarLibro(libro)
+    if (libro_normalizado.categoria_id && categoriasMap[libro_normalizado.categoria_id]) {
+      libro_normalizado.categories = categoriasMap[libro_normalizado.categoria_id]
+    }
+    return libro_normalizado
+  })
 }
 
 /**
  * Obtiene el detalle completo de un libro por su id.
  */
 async function obtenerLibroPorId(libroId) {
+  const categoriasMap = await obtenerCategoriasMap()
+
   const { data, error } = await cliente
     .from('books')
-    .select('*, categories(id, nombre, color, icono)')
+    .select('*')
     .eq('id', libroId)
     .single()
 
@@ -83,7 +169,12 @@ async function obtenerLibroPorId(libroId) {
     console.error('Error al obtener el libro:', error.message)
     return null
   }
-  return data
+
+  const libro_normalizado = normalizarLibro(data)
+  if (libro_normalizado.categoria_id && categoriasMap[libro_normalizado.categoria_id]) {
+    libro_normalizado.categories = categoriasMap[libro_normalizado.categoria_id]
+  }
+  return libro_normalizado
 }
 
 /**
@@ -130,17 +221,26 @@ async function quitarFavorito(usuarioId, libroId) {
  * Obtiene la lista de libros favoritos del usuario, con el detalle del libro.
  */
 async function obtenerFavoritosUsuario(usuarioId) {
+  const categoriasMap = await obtenerCategoriasMap()
+
   const { data, error } = await cliente
     .from('favorites')
-    .select('id, creado_en, books(*, categories(id, nombre, color, icono))')
+    .select('id, created_at, books(*)')
     .eq('usuario_id', usuarioId)
-    .order('creado_en', { ascending: false })
+    .order('created_at', { ascending: false })
 
   if (error) {
     console.error('Error al obtener favoritos:', error.message)
     return []
   }
-  return data
+
+  return (data || []).map(fav => ({
+    ...fav,
+    books: fav.books ? normalizarLibro(fav.books) : null,
+    categories: fav.books?.categoria_id && categoriasMap[fav.books.categoria_id]
+      ? categoriasMap[fav.books.categoria_id]
+      : null,
+  }))
 }
 
 /**
@@ -174,7 +274,7 @@ async function guardarProgresoLectura(usuarioId, libroId, ultimaPagina, porcenta
         libro_id: libroId,
         ultima_pagina: ultimaPagina,
         porcentaje_completado: porcentajeCompletado,
-        completado,
+        completado: completado,
       },
       { onConflict: 'usuario_id,libro_id' }
     )
@@ -185,9 +285,11 @@ async function guardarProgresoLectura(usuarioId, libroId, ultimaPagina, porcenta
  * Obtiene el historial de lectura del usuario, ordenado por más reciente.
  */
 async function obtenerHistorialLectura(usuarioId) {
+  const categoriasMap = await obtenerCategoriasMap()
+
   const { data, error } = await cliente
     .from('reading_history')
-    .select('*, books(*, categories(id, nombre, color, icono))')
+    .select('*, books(*)')
     .eq('usuario_id', usuarioId)
     .order('ultima_lectura', { ascending: false })
 
@@ -195,7 +297,16 @@ async function obtenerHistorialLectura(usuarioId) {
     console.error('Error al obtener historial:', error.message)
     return []
   }
-  return data
+
+  return (data || []).map(hist => ({
+    ...hist,
+    books: hist.books ? normalizarLibro(hist.books) : null,
+    categories: hist.books?.categoria_id && categoriasMap[hist.books.categoria_id]
+      ? categoriasMap[hist.books.categoria_id]
+      : null,
+    porcentaje_completado: hist.porcentaje_completado || 0,
+    completado: hist.completado || false,
+  }))
 }
 
 /**
@@ -213,7 +324,7 @@ async function obtenerMarcadores(usuarioId, libroId) {
     console.error('Error al obtener marcadores:', error.message)
     return []
   }
-  return data
+  return data || []
 }
 
 /**

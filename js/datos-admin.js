@@ -5,6 +5,9 @@
    La protección real contra usuarios no-admin vive en las políticas RLS de
    Supabase; estas funciones simplemente intentan la operación y devuelven
    el error si la base de datos la rechaza.
+   
+   NOTA: normalizarLibro() ya está definida en datos.js, que se carga antes
+   que este archivo en todas las páginas admin.
    ========================================================================= */
 
 /**
@@ -14,14 +17,23 @@
 async function obtenerTodosLosLibrosAdmin() {
   const { data, error } = await cliente
     .from('books')
-    .select('*, categories(id, nombre, color)')
+    .select('*')
     .order('creado_en', { ascending: false })
 
   if (error) {
     console.error('Error al obtener libros (admin):', error.message)
     return []
   }
-  return data
+
+  const categoriasMap = await obtenerCategoriasMap()
+
+  return (data || []).map(libro => {
+    const libro_normalizado = normalizarLibro(libro)
+    if (libro_normalizado.categoria_id && categoriasMap[libro_normalizado.categoria_id]) {
+      libro_normalizado.categories = categoriasMap[libro_normalizado.categoria_id]
+    }
+    return libro_normalizado
+  })
 }
 
 /**
@@ -85,7 +97,7 @@ async function obtenerTodosLosUsuarios() {
     console.error('Error al obtener usuarios:', error.message)
     return []
   }
-  return data
+  return data || []
 }
 
 /**

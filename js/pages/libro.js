@@ -132,11 +132,79 @@ function renderizarInfoLibro(libro) {
  * (o la última página leída, si el usuario ya tenía progreso).
  */
 async function cargarDocumentoPdf(urlPdf, paginaInicial) {
-  documentoPdf = await pdfjsLib.getDocument(urlPdf).promise
-  document.getElementById('texto-total-paginas').textContent = documentoPdf.numPages
+  const spinner = document.getElementById('spinner-carga')
+  const contenido = document.getElementById('contenido-libro')
+  const mensajeError = document.getElementById('mensaje-error')
 
-  paginaActual = Math.min(Math.max(paginaInicial, 1), documentoPdf.numPages)
-  await renderizarPaginaPdf(paginaActual)
+  try {
+    if (!urlPdf) {
+      throw new Error('El libro no tiene un archivo PDF asociado')
+    }
+
+    console.log('Intentando cargar PDF:', urlPdf)
+
+    // Intentar cargar el PDF - primero directo, después con proxies
+    let pdf = null
+    let ultimoError = null
+
+    // Intento 1: Directo
+    try {
+      pdf = await pdfjsLib.getDocument(urlPdf).promise
+      console.log('✅ PDF cargado directamente')
+    } catch (error1) {
+      ultimoError = error1
+      console.warn('❌ Fallo carga directa, intentando con proxy...')
+      
+      // Intento 2: Proxy corsproxy.io
+      try {
+        const urlProxy1 = `https://corsproxy.io/?${encodeURIComponent(urlPdf)}`
+        pdf = await pdfjsLib.getDocument(urlProxy1).promise
+        console.log('✅ PDF cargado con corsproxy.io')
+      } catch (error2) {
+        ultimoError = error2
+        console.warn('❌ Fallo corsproxy, intentando con allorigins...')
+        
+        // Intento 3: Proxy allorigins
+        try {
+          const urlProxy2 = `https://api.allorigins.win/raw?url=${encodeURIComponent(urlPdf)}`
+          pdf = await pdfjsLib.getDocument(urlProxy2).promise
+          console.log('✅ PDF cargado con allorigins')
+        } catch (error3) {
+          ultimoError = error3
+          console.error('❌ Todos los proxies fallaron')
+          throw ultimoError
+        }
+      }
+    }
+
+    documentoPdf = pdf
+    document.getElementById('texto-total-paginas').textContent = documentoPdf.numPages
+
+    paginaActual = Math.min(Math.max(paginaInicial, 1), documentoPdf.numPages)
+    await renderizarPaginaPdf(paginaActual)
+
+    // Ocultar spinner y mostrar contenido
+    if (spinner) spinner.classList.add('d-none')
+    if (contenido) contenido.classList.remove('d-none')
+
+  } catch (error) {
+    console.error('Error al cargar PDF:', error)
+
+    if (spinner) spinner.classList.add('d-none')
+    if (mensajeError) {
+      mensajeError.innerHTML = `
+        <div class="alert alert-warning">
+          <p>⚠️ <strong>No se puede mostrar el PDF</strong></p>
+          <p>Razón: ${error.message}</p>
+          <p>Los PDFs desde URLs externas pueden tener restricciones de seguridad.</p>
+          <button class="btn btn-sm btn-primary" onclick="location.reload()">Reintentar</button>
+        </div>
+      `
+      mensajeError.classList.remove('d-none')
+    } else {
+      alert('Error al cargar el PDF: ' + error.message)
+    }
+  }
 }
 
 /**
@@ -175,14 +243,27 @@ function actualizarBarraProgreso(porcentaje) {
  * Actualiza el botón de favorito según el estado actual.
  */
 function actualizarBotonFavorito() {
-  const boton = document.getElementById('btn-favorito')
-  const icono = document.getElementById('icono-favorito')
-  const texto = document.getElementById('texto-favorito')
+  const boton = document.getElementById('btn-favorito');
+  const icono = document.getElementById('icono-favorito');
+  const texto = document.getElementById('texto-favorito');
 
-  icono.className = esFavoritoActual ? 'bi bi-heart-fill' : 'bi bi-heart'
-  texto.textContent = esFavoritoActual ? 'En tus favoritos' : 'Agregar a favoritos'
-  boton.classList.toggle('btn-primary', esFavoritoActual)
-  boton.classList.toggle('btn-outline-primary', !esFavoritoActual)
+  // Update icon and label
+  icono.className = esFavoritoActual ? 'bi bi-heart-fill text-danger' : 'bi bi-heart';
+  texto.textContent = esFavoritoActual ? 'En tus favoritos' : 'Agregar a favoritos';
+
+  // Reset button styles
+  boton.classList.remove('btn-primary', 'btn-outline-primary', 'btn-danger', 'btn-outline-danger');
+
+  if (esFavoritoActual) {
+    boton.classList.add('btn-danger');
+    // Animate when added to favorites
+    boton.classList.add('animate__animated', 'animate__heartBeat');
+    setTimeout(() => {
+      boton.classList.remove('animate__animated', 'animate__heartBeat');
+    }, 1000);
+  } else {
+    boton.classList.add('btn-outline-danger');
+  }
 }
 
 /**
@@ -278,9 +359,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await cargarDocumentoPdf(libroActual.archivo_pdf_url, paginaInicial)
 
-  spinner.classList.add('d-none')
-  contenido.classList.remove('d-none')
-
   // --- Eventos de navegación de páginas ---
   document.getElementById('btn-pagina-anterior').addEventListener('click', () => {
     if (paginaActual > 1) renderizarPaginaPdf(paginaActual - 1)
@@ -303,13 +381,30 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('btn-favorito').addEventListener('click', async () => {
     if (!perfilUsuarioActual) return
 
-    if (esFavoritoActual) {
-      await quitarFavorito(perfilUsuarioActual.id, libroActual.id)
-    } else {
-      await agregarFavorito(perfilUsuarioActual.id, libroActual.id)
+    const boton = document.getElementById('btn-favorito')
+    boton.disabled = true
+
+    try {
+      if (esFavoritoActual) {
+        const { error } = await quitarFavorito(perfilUsuarioActual.id, libroActual.id)
+        if (error) {
+          console.error('Error al quitar de favoritos:', error)
+          boton.disabled = false
+          return
+        }
+      } else {
+        const { error } = await agregarFavorito(perfilUsuarioActual.id, libroActual.id)
+        if (error) {
+          console.error('Error al agregar a favoritos:', error)
+          boton.disabled = false
+          return
+        }
+      }
+      esFavoritoActual = !esFavoritoActual
+      actualizarBotonFavorito()
+    } finally {
+      boton.disabled = false
     }
-    esFavoritoActual = !esFavoritoActual
-    actualizarBotonFavorito()
   })
 
   // --- Evento de agregar marcador ---

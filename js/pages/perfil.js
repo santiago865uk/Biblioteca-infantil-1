@@ -17,6 +17,8 @@ const COLORES_TARJETA = ['#00D9C0', '#FF4D6D', '#FFD23F', '#7C3AED']
 
 function crearTarjetaHistorial(registro, indice) {
   const libro = registro.books
+  if (!libro) return '' // Saltar si no hay libro
+  
   const portada = libro.portada_url || 'images/portada-default.svg'
   const colorBorde = COLORES_TARJETA[indice % COLORES_TARJETA.length]
 
@@ -82,9 +84,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const mensajeSinHistorial = document.getElementById('mensaje-sin-historial')
 
   const historial = await obtenerHistorialLectura(perfil.id)
+  console.log('Historial obtenido:', historial)
   spinner.classList.add('d-none')
 
-  if (historial.length === 0) {
+  if (!historial || historial.length === 0) {
     mensajeSinHistorial.classList.remove('d-none')
     return
   }
