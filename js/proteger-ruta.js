@@ -23,9 +23,13 @@
  * Devuelve el perfil del usuario si todo está bien.
  */
 async function protegerRuta() {
-  const perfil = await obtenerPerfilActual()
-  if (!perfil) {
+  const { perfil, motivo, detalle } = await obtenerPerfilActualODiagnostico()
+  if (motivo === 'sinSesion') {
     window.location.href = 'login.html'
+    return null
+  }
+  if (motivo === 'errorConsulta' || motivo === 'sinPerfil') {
+    mostrarErrorPerfil(detalle)
     return null
   }
   return perfil
@@ -37,10 +41,14 @@ async function protegerRuta() {
  * redirige a la biblioteca con un aviso.
  */
 async function protegerRutaAdmin() {
-  const perfil = await obtenerPerfilActual()
+  const { perfil, motivo, detalle } = await obtenerPerfilActualODiagnostico()
 
-  if (!perfil) {
+  if (motivo === 'sinSesion') {
     window.location.href = '../login.html'
+    return null
+  }
+  if (motivo === 'errorConsulta' || motivo === 'sinPerfil') {
+    mostrarErrorPerfil(detalle)
     return null
   }
 
@@ -51,4 +59,16 @@ async function protegerRutaAdmin() {
   }
 
   return perfil
+}
+
+function mostrarErrorPerfil(detalle) {
+  if (document.getElementById('error-perfil-configuracion')) return
+
+  const mensaje = document.createElement('div')
+  mensaje.id = 'error-perfil-configuracion'
+  mensaje.className = 'alert alert-danger m-3'
+  mensaje.setAttribute('role', 'alert')
+  mensaje.innerHTML = '<strong>No se pudo cargar tu perfil.</strong> La sesión sigue activa, pero faltan sus datos en la tabla <code>profiles</code>. Ejecuta la migración <code>supabase/migrations/004_reparar_perfiles_existentes.sql</code> en el SQL Editor de Supabase y vuelve a cargar la página.'
+  document.body.prepend(mensaje)
+  if (detalle) console.error('Detalle del perfil:', detalle)
 }

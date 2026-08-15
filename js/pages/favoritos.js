@@ -5,14 +5,23 @@
 const COLORES_TARJETA = ['#00D9C0', '#FF4D6D', '#FFD23F', '#7C3AED']
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const perfil = await obtenerPerfilActual()
+  const perfil = await obtenerUsuarioParaDatos()
   const spinner = document.getElementById('spinner-carga')
   const contenedor = document.getElementById('contenedor-favoritos')
   const mensajeSinFavoritos = document.getElementById('mensaje-sin-favoritos')
 
   if (!perfil) return // protegerRuta() ya redirige, esto es solo defensivo
 
-  const favoritos = await obtenerFavoritosUsuario(perfil.id)
+  let favoritos
+  try {
+    favoritos = await obtenerFavoritosUsuario(perfil.id)
+  } catch (error) {
+    spinner.classList.add('d-none')
+    mensajeSinFavoritos.textContent = `No se pudieron cargar los favoritos: ${error.message}`
+    mensajeSinFavoritos.classList.replace('alert-secondary', 'alert-danger')
+    mensajeSinFavoritos.classList.remove('d-none')
+    return
+  }
   spinner.classList.add('d-none')
 
   if (favoritos.length === 0) {

@@ -148,6 +148,11 @@ este orden, el contenido completo de:
 1. `supabase/migrations/001_esquema_inicial.sql`
 2. `supabase/migrations/002_politicas_rls.sql`
 3. `supabase/migrations/003_storage.sql`
+4. `supabase/migrations/004_reparar_perfiles_existentes.sql`
+5. `supabase/migrations/005_publicar_libros_existentes.sql`
+
+La migración 005 publica los libros ya creados para que vuelvan a aparecer
+en `biblioteca.html` para los usuarios normales.
 
 (Opcional) Ejecuta también `supabase/seed.sql` para tener categorías de
 ejemplo ya creadas.

@@ -54,7 +54,7 @@ async function obtenerCategorias() {
   const { data, error } = await cliente
     .from('categories')
     .select('*')
-    .order('name', { ascending: true })
+    .order('nombre', { ascending: true })
 
   if (error) {
     console.error('Error al obtener categorías:', error.message)
@@ -63,11 +63,11 @@ async function obtenerCategorias() {
 
   return (data || []).map(cat => ({
     id: cat.id,
-    nombre: cat.name,
-    descripcion: cat.description,
-    icono: cat.icon,
+    nombre: cat.nombre,
+    descripcion: cat.descripcion,
+    icono: cat.icono,
     color: cat.color,
-    creado_en: cat.created_at,
+    creado_en: cat.creado_en,
   }))
 }
 
@@ -93,11 +93,12 @@ async function obtenerLibros({ busqueda = '', categoriaId = '', edad = '' } = {}
   const { data, error } = await cliente
     .from('books')
     .select('*')
-    .order('created_at', { ascending: false })
+    .eq('publicado', true)
+    .order('creado_en', { ascending: false })
 
   if (error) {
     console.error('Error al obtener libros:', error.message)
-    return []
+    throw new Error(error.message)
   }
 
   let libros = (data || []).map(libro => {
@@ -136,7 +137,7 @@ async function obtenerLibrosDestacados() {
   const { data, error } = await cliente
     .from('books')
     .select('*')
-    .eq('is_featured', true)
+    .eq('destacado', true)
     .limit(6)
 
   if (error) {
@@ -225,13 +226,13 @@ async function obtenerFavoritosUsuario(usuarioId) {
 
   const { data, error } = await cliente
     .from('favorites')
-    .select('id, created_at, books(*)')
+    .select('id, creado_en, books(*)')
     .eq('usuario_id', usuarioId)
-    .order('created_at', { ascending: false })
+    .order('creado_en', { ascending: false })
 
   if (error) {
     console.error('Error al obtener favoritos:', error.message)
-    return []
+    throw new Error(error.message)
   }
 
   return (data || []).map(fav => ({

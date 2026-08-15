@@ -12,7 +12,13 @@ async function cargarNavbar(rutaBase = '') {
   const contenedor = document.getElementById('navbar')
   if (!contenedor) return
 
-  const perfil = await obtenerPerfilActual()
+  const usuario = await obtenerUsuarioVerificado();
+  let perfil = await obtenerPerfilActual();
+  // Si el perfil no se pudo cargar pero la sesión sigue activa, tratamos al usuario como logueado.
+  if (!perfil && usuario) {
+    // Creamos un perfil mínimo para la barra de navegación (sin datos de nombre).
+    perfil = { rol: 'user' };
+  }
 
   const enlaceAdmin = perfil?.rol === 'admin'
     ? `<li class="nav-item"><a class="nav-link" href="${rutaBase}admin/index.html">Panel admin</a></li>`

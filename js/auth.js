@@ -92,6 +92,10 @@ async function obtenerUsuarioVerificado() {
   return data.user
 }
 
+// La navbar y el protector de ruta pueden necesitar el perfil al mismo tiempo.
+// Compartir esta promesa evita duplicar peticiones en una misma página.
+let perfilActualPromise = null
+
 /**
  * Obtiene el perfil completo (incluye el rol) del usuario autenticado.
  * Devuelve null si no hay sesión o si el usuario no pudo verificarse
@@ -99,20 +103,21 @@ async function obtenerUsuarioVerificado() {
  * locales del navegador, que en teoría podrían ser manipulados).
  */
 async function obtenerPerfilActual() {
+  const { perfil } = await obtenerPerfilActualODiagnostico()
+  return perfil
+}
+
+/**
+ * Devuelve la identidad necesaria para operaciones del usuario (favoritos,
+ * historial y marcadores). Estas tablas se autorizan con auth.uid(), por lo
+ * que pueden seguir funcionando aunque falte una fila antigua en profiles.
+ */
+async function obtenerUsuarioParaDatos() {
+  const perfil = await obtenerPerfilActual()
+  if (perfil) return perfil
+
   const usuario = await obtenerUsuarioVerificado()
-  if (!usuario) return null
-
-  const { data, error } = await cliente
-    .from('profiles')
-    .select('*')
-    .eq('id', usuario.id)
-    .single()
-
-  if (error) {
-    console.error('Error al obtener el perfil:', error.message)
-    return null
-  }
-  return data
+  return usuario ? { id: usuario.id, email: usuario.email } : null
 }
 
 /**
@@ -129,6 +134,12 @@ async function obtenerPerfilActual() {
  * Devuelve { perfil, motivo } donde motivo es null si todo salió bien.
  */
 async function obtenerPerfilActualODiagnostico() {
+  if (perfilActualPromise) return perfilActualPromise
+  perfilActualPromise = obtenerPerfilActualODiagnosticoSinCache()
+  return perfilActualPromise
+}
+
+async function obtenerPerfilActualODiagnosticoSinCache() {
   const usuario = await obtenerUsuarioVerificado()
   if (!usuario) return { perfil: null, motivo: 'sinSesion' }
 
@@ -136,11 +147,14 @@ async function obtenerPerfilActualODiagnostico() {
     .from('profiles')
     .select('*')
     .eq('id', usuario.id)
-    .single()
+    .maybeSingle()
 
   if (error) {
     console.error('Error al obtener el perfil:', error.message)
     return { perfil: null, motivo: 'errorConsulta', detalle: error.message }
+  }
+  if (!data) {
+    return { perfil: null, motivo: 'sinPerfil', detalle: 'Perfil no encontrado' }
   }
   return { perfil: data, motivo: null }
 }

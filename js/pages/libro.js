@@ -325,7 +325,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return
   }
 
-  perfilUsuarioActual = await obtenerPerfilActual()
+  perfilUsuarioActual = await obtenerUsuarioParaDatos()
   libroActual = await obtenerLibroPorId(idLibro)
 
   if (!libroActual) {

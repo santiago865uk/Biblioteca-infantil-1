@@ -2,13 +2,13 @@
    LÓGICA DE LA PÁGINA: biblioteca.html
    ========================================================================= */
 
-let perfilUsuarioActual = null
+let perfilUsuarioActual = null;
 
 /**
  * Colores de borde que se van alternando entre tarjetas, para que la
  * biblioteca se vea variada (igual que en una plataforma de streaming).
  */
-const COLORES_TARJETA = ['#00D9C0', '#FF4D6D', '#FFD23F', '#7C3AED']
+const COLORES_TARJETA = ['#00D9C0', '#FF4D6D', '#FFD23F', '#7C3AED'];
 
 /**
  * Genera el HTML de una tarjeta de libro (Bootstrap card).
@@ -17,10 +17,10 @@ const COLORES_TARJETA = ['#00D9C0', '#FF4D6D', '#FFD23F', '#7C3AED']
  * tarjeta está envuelta en su propia columna .col-... individual).
  */
 function crearTarjetaLibro(libro, indice) {
-  const portada = libro.portada_url || 'images/portada-default.svg'
-  const colorCategoria = libro.categories?.color || '#6366f1'
-  const nombreCategoria = libro.categories?.nombre || 'Sin categoría'
-  const colorBorde = COLORES_TARJETA[indice % COLORES_TARJETA.length]
+  const portada = libro.portada_url || 'images/portada-default.svg';
+  const colorCategoria = libro.categories?.color || '#6366f1';
+  const nombreCategoria = libro.categories?.nombre || 'Sin categoría';
+  const colorBorde = COLORES_TARJETA[indice % COLORES_TARJETA.length];
 
   return `
     <div class="col-sm-6 col-md-4 col-lg-3">
@@ -39,76 +39,87 @@ function crearTarjetaLibro(libro, indice) {
         </div>
       </a>
     </div>
-  `
+  `;
 }
 
 /**
  * Pinta una lista de libros dentro de un contenedor dado.
  */
 function renderizarLibros(contenedorId, libros) {
-  const contenedor = document.getElementById(contenedorId)
-  contenedor.innerHTML = libros.map(crearTarjetaLibro).join('')
+  const contenedor = document.getElementById(contenedorId);
+  contenedor.innerHTML = libros.map(crearTarjetaLibro).join('');
 }
 
 /**
  * Carga las categorías en el select de filtros.
  */
 async function cargarFiltroCategoria() {
-  const categorias = await obtenerCategorias()
-  const select = document.getElementById('filtro-categoria')
-
+  const categorias = await obtenerCategorias();
+  const select = document.getElementById('filtro-categoria');
   categorias.forEach((categoria) => {
-    const opcion = document.createElement('option')
-    opcion.value = categoria.id
-    opcion.textContent = categoria.nombre
-    select.appendChild(opcion)
-  })
+    const opcion = document.createElement('option');
+    opcion.value = categoria.id;
+    opcion.textContent = categoria.nombre;
+    select.appendChild(opcion);
+  });
 }
 
 /**
  * Carga y muestra los libros destacados (solo si hay alguno, sin filtros).
  */
 async function cargarDestacados() {
-  const destacados = await obtenerLibrosDestacados()
-  if (destacados.length === 0) return
-
-  renderizarLibros('contenedor-destacados', destacados)
-  document.getElementById('seccion-destacados').classList.remove('d-none')
+  const destacados = await obtenerLibrosDestacados();
+  if (destacados.length === 0) return;
+  renderizarLibros('contenedor-destacados', destacados);
+  document.getElementById('seccion-destacados').classList.remove('d-none');
 }
 
 /**
  * Lee los filtros actuales del formulario y recarga el catálogo.
  */
 async function aplicarFiltros() {
-  const spinner = document.getElementById('spinner-carga')
-  const contenedor = document.getElementById('contenedor-libros')
-  const mensajeSinResultados = document.getElementById('mensaje-sin-resultados')
+  const spinner = document.getElementById('spinner-carga');
+  const contenedor = document.getElementById('contenedor-libros');
+  const mensajeSinResultados = document.getElementById('mensaje-sin-resultados');
 
-  spinner.classList.remove('d-none')
-  // Hide container during load to avoid flicker
-  contenedor.classList.add('transparent')
-  contenedor.innerHTML = ''
-  mensajeSinResultados.classList.add('d-none')
+  spinner.classList.remove('d-none');
+  contenedor.classList.add('transparent');
+  contenedor.innerHTML = '';
+  mensajeSinResultados.classList.add('d-none');
 
   const filtros = {
     busqueda: document.getElementById('filtro-busqueda').value.trim(),
     categoriaId: document.getElementById('filtro-categoria').value,
     edad: document.getElementById('filtro-edad').value,
+  };
+
+  let libros;
+  try {
+    libros = await obtenerLibros(filtros);
+  } catch (error) {
+    spinner.classList.add('d-none');
+    contenedor.classList.remove('transparent');
+    mensajeSinResultados.textContent = `No se pudo cargar el catálogo: ${error.message}`;
+    mensajeSinResultados.classList.replace('alert-secondary', 'alert-danger');
+    mensajeSinResultados.classList.remove('d-none');
+    return;
   }
 
-  const libros = await obtenerLibros(filtros)
-
-  spinner.classList.add('d-none')
+  spinner.classList.add('d-none');
+  mensajeSinResultados.classList.replace('alert-danger', 'alert-secondary');
+  mensajeSinResultados.textContent = 'No encontramos libros con esos filtros. Intenta con otra búsqueda.';
 
   if (libros.length === 0) {
-    mensajeSinResultados.classList.remove('d-none')
-    // Ensure container stays hidden
-    contenedor.classList.remove('transparent')
-    return
+    const sinFiltros = !filtros.busqueda && !filtros.categoriaId && !filtros.edad;
+    mensajeSinResultados.textContent = sinFiltros
+      ? 'Aún no hay libros en el catálogo. En el panel de administración, agrega un libro nuevo y marca la opción “Publicado” para que aparezca aquí.'
+      : 'No encontramos libros con esos filtros. Intenta con otra búsqueda.';
+    mensajeSinResultados.classList.remove('d-none');
+    contenedor.classList.remove('transparent');
+    return;
   }
 
   renderizarLibros('contenedor-libros', libros);
-  // Fade in after rendering
   contenedor.classList.remove('transparent');
 }
 
@@ -116,28 +127,50 @@ async function aplicarFiltros() {
  * Debounce simple para no disparar una consulta en cada tecla escrita.
  */
 function debounce(fn, esperaMs) {
-  let temporizador
+  let temporizador;
   return (...args) => {
-    clearTimeout(temporizador)
-    temporizador = setTimeout(() => fn(...args), esperaMs)
-  }
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => fn(...args), esperaMs);
+  };
 }
 
+/**
+ * Inicialización al cargar la página.
+ */
 document.addEventListener('DOMContentLoaded', async () => {
-  perfilUsuarioActual = await obtenerPerfilActual()
+  try {
+    // Cargar perfil del usuario actual (si existe)
+    perfilUsuarioActual = await obtenerPerfilActual();
 
-  await cargarFiltroCategoria()
-  await cargarDestacados()
-  await aplicarFiltros()
+    // Debug: información de datos cargados
+    const categoriasDebug = await obtenerCategorias();
+    console.log('🔎 Categorías cargadas:', categoriasDebug.length);
+    const librosDebug = await obtenerLibros();
+    console.log('📚 Libros cargados (sin filtros):', librosDebug.length);
 
-  document.getElementById('filtro-busqueda').addEventListener('input', debounce(aplicarFiltros, 400))
-  document.getElementById('filtro-categoria').addEventListener('change', aplicarFiltros)
-  document.getElementById('filtro-edad').addEventListener('change', aplicarFiltros)
+    await cargarFiltroCategoria();
+    await cargarDestacados();
+    await aplicarFiltros();
 
-  document.getElementById('btn-limpiar-filtros').addEventListener('click', () => {
-    document.getElementById('filtro-busqueda').value = ''
-    document.getElementById('filtro-categoria').value = ''
-    document.getElementById('filtro-edad').value = ''
-    aplicarFiltros()
-  })
-})
+    // Eventos de filtro
+    document.getElementById('filtro-busqueda').addEventListener('input', debounce(aplicarFiltros, 400));
+    document.getElementById('filtro-categoria').addEventListener('change', aplicarFiltros);
+    document.getElementById('filtro-edad').addEventListener('change', aplicarFiltros);
+
+    // Botón limpiar filtros
+    document.getElementById('btn-limpiar-filtros').addEventListener('click', () => {
+      document.getElementById('filtro-busqueda').value = '';
+      document.getElementById('filtro-categoria').value = '';
+      document.getElementById('filtro-edad').value = '';
+      aplicarFiltros();
+    });
+  } catch (e) {
+    console.error('Error en inicialización de biblioteca:', e);
+    const mensaje = document.getElementById('mensaje-sin-resultados');
+    if (mensaje) {
+      mensaje.textContent = 'Error al cargar la biblioteca. Consulta la consola para más detalles.';
+      mensaje.classList.remove('d-none');
+      mensaje.classList.replace('alert-secondary', 'alert-danger');
+    }
+  }
+});
